@@ -113,5 +113,10 @@ service cloud.firestore {
       allow create: if canWriteSchool(request.resource.data.schoolId);
       allow update, delete: if canWriteSchool(resource.data.schoolId);
     }
+
+    // لقطة التطبيق الحالي (بدون تسجيل دخول) — للمستند main فقط
+    match /schoolData/{docId} {
+      allow read, write: if docId == 'main';
+    }
   }
 }

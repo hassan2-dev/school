@@ -52,10 +52,10 @@ export const syncService = {
       return { ok: true, message: 'تم رفع البيانات إلى Firebase بنجاح' };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'فشل الرفع';
-      return {
-        ok: false,
-        message: `${msg} — تأكد أنك أنشأت Firestore (Test mode)`,
-      };
+      const rulesHint = /permission|insufficient/i.test(msg)
+        ? 'قواعد Firestore تمنع الكتابة — افتح Rules والصق القواعد المسموحة لمستند schoolData'
+        : 'تأكد من اتصال الإنترنت وصحة مشروع Firebase';
+      return { ok: false, message: `${msg} — ${rulesHint}` };
     }
   },
 
@@ -87,10 +87,10 @@ export const syncService = {
       return { ok: true, message: 'تم جلب البيانات من Firebase إلى هذا المتصفح' };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'فشل الجلب';
-      return {
-        ok: false,
-        message: `${msg} — تأكد أنك أنشأت Firestore (Test mode)`,
-      };
+      const rulesHint = /permission|insufficient/i.test(msg)
+        ? 'قواعد Firestore تمنع القراءة — افتح Rules والصق القواعد المسموحة لمستند schoolData'
+        : 'تأكد من اتصال الإنترنت وصحة مشروع Firebase';
+      return { ok: false, message: `${msg} — ${rulesHint}` };
     }
   },
 
