@@ -57,6 +57,8 @@ export const FORM_TYPE_OPTIONS: { id: EvalFormType; label: string; hint: string 
 ];
 
 export const EDUCATION_OPTIONS = [
+  'لا يقرأ ولا يكتب',
+  'يقرأ ويكتب',
   'ابتدائية',
   'متوسطة',
   'إعدادية',
@@ -70,8 +72,10 @@ export const EDUCATION_OPTIONS = [
 
 export function educationOptionsFor(formType: EvalFormType): readonly string[] {
   if (formType === 'higher') return ['دبلوم عالي', 'ماجستير', 'دكتوراه', 'أخرى'];
-  if (formType === 'technical') return ['ابتدائية', 'متوسطة', 'إعدادية', 'دبلوم', 'بكالوريوس', 'أخرى'];
-  return ['ابتدائية', 'متوسطة', 'إعدادية', 'دبلوم', 'دبلوم عالي', 'بكالوريوس', 'أخرى'];
+  if (formType === 'technical') {
+    return ['لا يقرأ ولا يكتب', 'يقرأ ويكتب', 'ابتدائية', 'متوسطة', 'إعدادية', 'دبلوم', 'بكالوريوس', 'أخرى'];
+  }
+  return ['لا يقرأ ولا يكتب', 'يقرأ ويكتب', 'ابتدائية', 'متوسطة', 'إعدادية', 'دبلوم', 'دبلوم عالي', 'بكالوريوس', 'أخرى'];
 }
 
 export function formTypeLabel(formType: EvalFormType): string {

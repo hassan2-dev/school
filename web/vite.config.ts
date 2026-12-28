@@ -5,6 +5,6 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   optimizeDeps: {
-    include: ['mammoth', 'xlsx', 'fuse.js'],
+    include: ['mammoth', 'xlsx', 'fuse.js', 'exceljs'],
   },
 });

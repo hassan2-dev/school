@@ -29,11 +29,6 @@ export function StaffEvalFormPage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<StaffEvalSubmission | null>(null);
 
-  const [periodFrom, setPeriodFrom] = useState('');
-  const [periodTo, setPeriodTo] = useState('');
-  const [evalYear, setEvalYear] = useState('');
-  const [directorate, setDirectorate] = useState('');
-  const [department, setDepartment] = useState('');
   const [personal, setPersonal] = useState(emptyPersonal);
   const [formType, setFormType] = useState<EvalFormType | null>(null);
 
@@ -51,11 +46,6 @@ export function StaffEvalFormPage() {
           return;
         }
         setCampaign(found);
-        setPeriodFrom(found.periodFrom);
-        setPeriodTo(found.periodTo);
-        setEvalYear(found.evalYear);
-        setDirectorate(found.directorate);
-        setDepartment(found.department);
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'تعذر فتح الاستمارة');
       } finally {
@@ -93,11 +83,6 @@ export function StaffEvalFormPage() {
       const saved = await staffEvalService.submit(campaign, {
         ...personal,
         formType,
-        periodFrom,
-        periodTo,
-        evalYear,
-        directorate,
-        department,
       });
       setDone(saved);
     } catch (err) {
@@ -172,50 +157,24 @@ export function StaffEvalFormPage() {
             </div>
 
             <div className="space-y-4 p-5">
+              <p className="text-xs font-semibold text-[#8a6a3b]">معلومات التقييم ثابتة من إدارة المدرسة، وما تنعدل من الاستمارة.</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="للفترة من">
-                  <input
-                    type="date"
-                    className={inputClass}
-                    value={periodFrom}
-                    onChange={(e) => setPeriodFrom(e.target.value)}
-                    required
-                  />
+                  <input type="date" className={lockedClass} value={campaign.periodFrom} readOnly tabIndex={-1} />
                 </Field>
                 <Field label="إلى">
-                  <input
-                    type="date"
-                    className={inputClass}
-                    value={periodTo}
-                    onChange={(e) => setPeriodTo(e.target.value)}
-                    required
-                  />
+                  <input type="date" className={lockedClass} value={campaign.periodTo} readOnly tabIndex={-1} />
                 </Field>
               </div>
 
               <Field label="سنة التقييم">
-                <input
-                  className={inputClass}
-                  value={evalYear}
-                  onChange={(e) => setEvalYear(e.target.value)}
-                  required
-                />
+                <input className={lockedClass} value={campaign.evalYear} readOnly tabIndex={-1} />
               </Field>
               <Field label="المديرية العامة أو التشكيل الإداري">
-                <input
-                  className={inputClass}
-                  value={directorate}
-                  onChange={(e) => setDirectorate(e.target.value)}
-                  required
-                />
+                <input className={lockedClass} value={campaign.directorate} readOnly tabIndex={-1} />
               </Field>
-              <Field label="القسم / الشعبة">
-                <input
-                  className={inputClass}
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  required
-                />
+              <Field label={formType === 'technical' ? 'القسم' : 'القسم / الشعبة'}>
+                <input className={lockedClass} value={campaign.department} readOnly tabIndex={-1} />
               </Field>
 
               <div className="grid gap-3 sm:grid-cols-3">
@@ -276,7 +235,7 @@ export function StaffEvalFormPage() {
                   </select>
                 </Field>
                 {formType !== 'technical' && (
-                  <Field label={formType === 'higher' ? 'التحصيل والتخصص' : 'التخصص'}>
+                  <Field label="التخصص">
                     <input
                       className={inputClass}
                       value={personal.specialization}
@@ -318,6 +277,9 @@ export function StaffEvalFormPage() {
 
 const inputClass =
   'mt-1 w-full rounded-xl border border-[#d7c7a6] bg-[#fbf7ef] px-3 py-2.5 text-sm outline-none focus:border-[#8a6a3b]';
+
+const lockedClass =
+  'mt-1 w-full cursor-default rounded-xl border border-[#d7c7a6] bg-[#efe8da] px-3 py-2.5 text-sm text-[#3d2f1f] outline-none';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (

@@ -243,11 +243,6 @@ export const staffEvalService = {
       education: string;
       specialization: string;
       academicTitle: string;
-      periodFrom: string;
-      periodTo: string;
-      evalYear: string;
-      directorate: string;
-      department: string;
     },
   ): Promise<StaffEvalSubmission> {
     const generated = generateGoodScores(input.formType);
@@ -255,11 +250,11 @@ export const staffEvalService = {
       id: crypto.randomUUID(),
       campaignToken: campaign.token,
       formType: input.formType,
-      periodFrom: input.periodFrom,
-      periodTo: input.periodTo,
-      evalYear: input.evalYear.trim(),
-      directorate: input.directorate.trim(),
-      department: input.department.trim(),
+      periodFrom: campaign.periodFrom,
+      periodTo: campaign.periodTo,
+      evalYear: campaign.evalYear.trim(),
+      directorate: campaign.directorate.trim(),
+      department: campaign.department.trim(),
       fullName: input.fullName.trim(),
       employmentType: input.employmentType,
       jobTitle: input.jobTitle.trim(),
@@ -272,17 +267,26 @@ export const staffEvalService = {
       finalScore: generated.finalScore,
     };
 
+    let saved = submission;
     await mutateCloud((current) => {
       const live = current.campaigns.find((c) => c.token === campaign.token);
       if (!live) throw new Error('هذا الرابط غير صالح');
       if (!live.open) throw new Error('رابط التقييم مغلق حالياً');
+      saved = {
+        ...submission,
+        periodFrom: live.periodFrom,
+        periodTo: live.periodTo,
+        evalYear: live.evalYear,
+        directorate: live.directorate,
+        department: live.department,
+      };
       return {
         ...current,
-        submissions: [...current.submissions, submission],
+        submissions: [...current.submissions, saved],
       };
     });
 
-    return submission;
+    return saved;
   },
 
   async deleteSubmission(id: string): Promise<void> {

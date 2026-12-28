@@ -3,9 +3,34 @@ import { Link } from 'react-router-dom';
 import { Btn, PageHeader, Panel } from '../components/ui';
 import { useStore } from '../hooks/useStore';
 import { scoreLabel } from '../lib/staffEvalScores';
+import type { SchoolGender } from '../lib/schoolEvalExport';
 import { formTypeLabel } from '../types/staffEval';
 import { staffEvalLink, staffEvalService } from '../services/staffEval';
 import type { StaffEvalCampaign, StaffEvalSubmission } from '../types/staffEval';
+
+const GENDER_KEY = 'school-eval-gender';
+const DIRECTOR_KEY = 'school-eval-director';
+
+function readStored(key: string, fallback = '') {
+  try {
+    return localStorage.getItem(key) || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readGender(): SchoolGender {
+  const value = readStored(GENDER_KEY, 'مختلط');
+  if (value === 'بنين' || value === 'بنات' || value === 'مختلط') return value;
+  return 'مختلط';
+}
+
+function yearLabel(evalYear?: string, academicYear?: string) {
+  const source = (evalYear || academicYear || '').trim();
+  const parts = source.split(/\s*[/\-]\s*/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0]} - ${parts[1]}`;
+  return source;
+}
 
 function todayYear() {
   return String(new Date().getFullYear());
@@ -21,6 +46,10 @@ export function StaffEvalAdminPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [schoolGender, setSchoolGender] = useState<SchoolGender>(readGender);
+  const [directorName, setDirectorName] = useState(() => readStored(DIRECTOR_KEY));
+  const [schoolYear, setSchoolYear] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   const [title, setTitle] = useState('تقييم الأداء الوظيفي');
   const [evalYear, setEvalYear] = useState(todayYear());
@@ -33,6 +62,10 @@ export function StaffEvalAdminPage() {
     () => campaigns.find((c) => c.token === selected) || null,
     [campaigns, selected],
   );
+
+  useEffect(() => {
+    setSchoolYear(yearLabel(current?.evalYear, config.academicYear));
+  }, [current?.evalYear, config.academicYear]);
   const link = current ? staffEvalLink(current.token) : '';
 
   async function refreshCampaigns(preferToken?: string) {
@@ -136,6 +169,36 @@ export function StaffEvalAdminPage() {
     }
   }
 
+  async function downloadSchoolFile() {
+    setExporting(true);
+    setError('');
+    setMsg('');
+    try {
+      localStorage.setItem(GENDER_KEY, schoolGender);
+      localStorage.setItem(DIRECTOR_KEY, directorName.trim());
+      const { downloadSchoolEvalWorkbook } = await import('../lib/schoolEvalExport');
+      const result = await downloadSchoolEvalWorkbook({
+        campaign: current ? { ...current, evalYear: schoolYear } : null,
+        submissions,
+        schoolName: config.name || current?.department || '',
+        schoolGender,
+        directorName: directorName.trim(),
+        academicYear: schoolYear,
+      });
+      const parts = [
+        `نزل ملف التقييم النهائي للمدرسة.`,
+        `الفئات الأخرى: ${result.others.toLocaleString('ar-IQ')}`,
+      ];
+      if (result.teachers) parts.push(`المعلمون: ${result.teachers.toLocaleString('ar-IQ')} بلا درجات مؤشرات`);
+      if (result.counselors) parts.push(`المرشدون: ${result.counselors.toLocaleString('ar-IQ')} بلا درجات مؤشرات`);
+      setMsg(parts.join(' · '));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تنزيل التقييم النهائي');
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function removeCampaign() {
     if (!current) return;
     if (!confirm('حذف هذا الرابط وكل ردود الموظفين عليه؟')) return;
@@ -155,7 +218,7 @@ export function StaffEvalAdminPage() {
     <div className="space-y-6">
       <PageHeader
         title="تقييم الموظفين"
-        subtitle="الموظف يعبّئ معلوماته من الرابط، والنظام يضع درجات عشوائية بحيث التقييم النهائي يطلع بين 75 و 80."
+        subtitle="الموظف يختار استمارته من الرابط ويعبّئ معلوماته، والنظام يضع درجات بحيث التقييم النهائي يطلع بين 75 و 80."
       />
 
       <Panel title="رابط جديد للموظفين">
@@ -210,6 +273,49 @@ export function StaffEvalAdminPage() {
 
       {error && <p className="text-sm font-semibold text-[var(--color-danger)]">{error}</p>}
       {msg && <p className="text-sm font-semibold text-[var(--color-ok)]">{msg}</p>}
+
+      <Panel title="التقييم النهائي للمدرسة">
+        <p className="mb-3 text-sm text-[var(--color-slate)]/70">
+          الملف الرسمي ينملي من ردود الرابط الحالي: اسم المدرسة والمرحلة والجنس وبيانات الموظف. درجات الاستمارات تنزل بورقة الفئات الأخرى.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field label="اسم المدرسة">
+            <input className={inputClass} value={config.name || current?.department || ''} readOnly />
+          </Field>
+          <Field label="جنس المدرسة">
+            <select
+              className={inputClass}
+              value={schoolGender}
+              onChange={(e) => setSchoolGender(e.target.value as SchoolGender)}
+            >
+              <option value="بنين">بنين</option>
+              <option value="بنات">بنات</option>
+              <option value="مختلط">مختلط</option>
+            </select>
+          </Field>
+          <Field label="اسم المدير">
+            <input
+              className={inputClass}
+              value={directorName}
+              onChange={(e) => setDirectorName(e.target.value)}
+              placeholder="ينكتب بورقة المعلمين والمرشدين"
+            />
+          </Field>
+          <Field label="العام الدراسي في عنوان الملف">
+            <input
+              className={inputClass}
+              value={schoolYear}
+              onChange={(e) => setSchoolYear(e.target.value)}
+              placeholder="2025 - 2026"
+            />
+          </Field>
+        </div>
+        <div className="mt-4">
+          <Btn onClick={() => void downloadSchoolFile()} disabled={exporting || loading}>
+            {exporting ? 'جاري تجهيز الملف...' : 'تنزيل التقييم النهائي للمدرسة'}
+          </Btn>
+        </div>
+      </Panel>
 
       <Panel title="الروابط الحالية">
         {loading ? (
