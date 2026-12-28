@@ -230,7 +230,7 @@ export function StaffEvalAdminPage() {
       });
       const parts = [
         `نزل ملف التقييم النهائي للمدرسة.`,
-        `الموظفون والتقييمات في ورقة الفئات الأخرى: ${result.others.toLocaleString('ar-IQ')}`,
+        `الموظفون والدرجات في ورقة المدرسين أو المعلمين: ${result.teachers.toLocaleString('ar-IQ')}`,
         `اسم المدير: ${directorName.trim()}`,
       ];
       if (!fresh.length) parts.push('ماكو ردود موظفين على الرابط الحالي');
@@ -319,7 +319,7 @@ export function StaffEvalAdminPage() {
 
       <Panel title="التقييم النهائي للمدرسة">
         <p className="mb-3 text-sm text-[var(--color-slate)]/70">
-          الملف ينفتح على ورقة الفئات الأخرى، وفيها اسم المدير والموظفون ودرجاتهم من ردود الرابط الحالي.
+          الملف ينفتح على ورقة المدرسين أو المعلمين، وفيها الموظفون ودرجاتهم التلقائية واسم المدير.
         </p>
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="اسم المدرسة">

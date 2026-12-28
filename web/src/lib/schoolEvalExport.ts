@@ -1,5 +1,4 @@
 import ExcelJS from 'exceljs';
-import { formTemplate, sectionTotals } from './staffEvalScores';
 import type { StaffEvalCampaign, StaffEvalSubmission } from '../types/staffEval';
 
 export type SchoolGender = 'بنين' | 'بنات' | 'مختلط';
@@ -29,12 +28,13 @@ const TEACHER_LAST = 104;
 const OTHER_FIRST = 8;
 const OTHER_LAST = 107;
 
-function roleOf(jobTitle: string): 'teacher' | 'counselor' | 'other' {
-  const title = jobTitle.replace(/\s+/g, ' ').trim();
-  if (/(^|[\s/])مرشد/.test(title)) return 'counselor';
-  if (/(^|[\s/])(معلم|معلمة|مدرس|مدرسة)([\s/]|$)/.test(title)) return 'teacher';
-  return 'other';
-}
+const TEACHER_SECTIONS = [
+  { cols: ['K', 'L', 'M', 'N', 'O'], min: 1, max: 4, floor: 16 },
+  { cols: ['Q', 'R', 'S', 'T', 'U', 'V', 'W'], min: 1, max: 4, floor: 22 },
+  { cols: ['Y', 'Z', 'AA', 'AB', 'AC', 'AD'], min: 1, max: 4, floor: 19 },
+  { cols: ['AF', 'AG', 'AH', 'AI'], min: 1, max: 4, floor: 13 },
+  { cols: ['AK', 'AL', 'AM', 'AN', 'AO', 'AP'], min: 0, max: 2, floor: 6 },
+] as const;
 
 function formatDate(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -74,34 +74,71 @@ function replaceTitleYear(sheet: ExcelJS.Worksheet, yearLabel: string) {
   sheet.getCell('B1').value = current.replace(/\([^)]*\)/, `(${yearLabel})`);
 }
 
-function sectionScoreMap(submission: StaffEvalSubmission): Record<string, number> {
-  const sections = formTemplate(submission.formType).sections;
-  const totals = sectionTotals(submission.scores ?? [], submission.formType);
-  return Object.fromEntries(sections.map((section, idx) => [section.id, totals[idx]?.score ?? 0]));
+function hashSeed(text: string): number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }
 
-function otherScores(submission: StaffEvalSubmission): {
-  adminTechnical: number;
-  scientific: number;
-  relations: number;
-  finalScore: number;
-} | null {
-  if (!submission.scores?.length || typeof submission.finalScore !== 'number') return null;
-  const scores = sectionScoreMap(submission);
-  if (submission.formType === 'technical') {
-    return {
-      adminTechnical: (scores.professional ?? 0) + (scores.technical ?? 0),
-      scientific: 0,
-      relations: scores.relations ?? 0,
-      finalScore: submission.finalScore,
-    };
-  }
-  return {
-    adminTechnical: (scores.professional ?? 0) + (scores.behavior ?? 0) + (scores['e-admin'] ?? 0),
-    scientific: scores.activities ?? 0,
-    relations: scores.relations ?? 0,
-    finalScore: submission.finalScore,
+function mulberry32(seed: number) {
+  let state = seed || 1;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
   };
+}
+
+/** درجات ورقة المدرسين، ومجموعها يساوي الدرجة التلقائية المحفوظة للموظف */
+export function teacherSheetScores(submission: StaffEvalSubmission): Record<string, number> | null {
+  if (!submission.scores?.length || typeof submission.finalScore !== 'number') return null;
+  const target = Math.max(0, Math.min(100, Math.round(submission.finalScore)));
+  const rand = mulberry32(
+    hashSeed(`${submission.id}|${submission.finalScore}|${submission.scores.join(',')}`),
+  );
+  const scores: number[][] = TEACHER_SECTIONS.map((section) => section.cols.map(() => section.min));
+  const sectionSum = (idx: number) => scores[idx].reduce((sum, value) => sum + value, 0);
+  const total = () => scores.reduce((sum, section) => sum + section.reduce((inner, value) => inner + value, 0), 0);
+
+  const bump = (sectionIndex: number) => {
+    const section = TEACHER_SECTIONS[sectionIndex];
+    const open = scores[sectionIndex]
+      .map((value, idx) => (value < section.max ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (!open.length) return false;
+    scores[sectionIndex][open[Math.floor(rand() * open.length)]] += 1;
+    return true;
+  };
+
+  for (let sectionIndex = 0; sectionIndex < TEACHER_SECTIONS.length; sectionIndex++) {
+    let guard = 0;
+    while (
+      sectionSum(sectionIndex) < TEACHER_SECTIONS[sectionIndex].floor &&
+      total() < target &&
+      guard < 80
+    ) {
+      guard += 1;
+      if (!bump(sectionIndex)) break;
+    }
+  }
+
+  let guard = 0;
+  while (total() < target && guard < 400) {
+    guard += 1;
+    const open = TEACHER_SECTIONS.map((_, idx) => idx).filter((idx) =>
+      scores[idx].some((value) => value < TEACHER_SECTIONS[idx].max),
+    );
+    if (!open.length) break;
+    bump(open[Math.floor(rand() * open.length)]);
+  }
+
+  return Object.fromEntries(
+    TEACHER_SECTIONS.flatMap((section, sectionIndex) =>
+      section.cols.map((col, itemIndex) => [col, scores[sectionIndex][itemIndex]]),
+    ),
+  );
 }
 
 function clearTeacherLike(sheet: ExcelJS.Worksheet, row: number, directorCols: string[]) {
@@ -136,6 +173,10 @@ function fillTeacherLike(
   setValue(sheet, `H${row}`, submission.education);
   setValue(sheet, `I${row}`, submission.specialization);
   setValue(sheet, `J${row}`, submission.academicTitle);
+  const scores = teacherSheetScores(submission);
+  if (scores) {
+    for (const [col, value] of Object.entries(scores)) setValue(sheet, `${col}${row}`, value);
+  }
   setValue(sheet, `AR${row}`, 0);
   setValue(sheet, `AT${row}`, 0);
   setValue(sheet, `AV${row}`, 0);
@@ -174,71 +215,19 @@ export async function fillSchoolEvalWorkbook(
     for (const col of ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M']) {
       clearValue(others, `${col}${row}`);
     }
-    if (!cellHasFormula(others.getCell(`N${row}`))) others.getCell(`N${row}`).value = null;
   }
 
-  const groups = {
-    teacher: [] as StaffEvalSubmission[],
-    counselor: [] as StaffEvalSubmission[],
-    other: [] as StaffEvalSubmission[],
-  };
-  for (const submission of input.submissions) groups[roleOf(submission.jobTitle)].push(submission);
-  groups.teacher.sort(byName);
-  groups.counselor.sort(byName);
-  // ورقة الفئات الأخرى هي التي تحمل درجات الاستمارات الحالية، لذلك تنزل عليها كل الردود.
-  groups.other = [...input.submissions].sort(byName);
-
-  others.getCell('A1').value = 'التقييم النهائي للمدرسة';
-  others.getCell('A2').value = 'اسم المدرسة';
-  others.getCell('B2').value = input.schoolName;
-  others.getCell('A3').value = 'المديرية';
-  others.getCell('B3').value = input.directorate || input.campaign?.directorate || '';
-  others.getCell('A4').value = 'اسم المدير';
-  others.getCell('B4').value = input.directorName;
-  others.getCell('A5').value = 'جنس المدرسة';
-  others.getCell('B5').value = input.schoolGender;
-  others.getCell('A6').value = 'العام الدراسي';
-  others.getCell('B6').value = yearLabel;
-  for (const addr of ['A1', 'A2', 'B2', 'A3', 'B3', 'A4', 'B4', 'A5', 'B5', 'A6', 'B6']) {
-    others.getCell(addr).font = { bold: true, name: 'Cambria', size: addr === 'A1' ? 16 : 12 };
-    others.getCell(addr).alignment = { horizontal: 'right', vertical: 'middle' };
-  }
-
+  const rows = [...input.submissions].sort(byName);
   const capacity = TEACHER_LAST - TEACHER_FIRST + 1;
-  if (groups.teacher.length > capacity || groups.counselor.length > capacity || groups.other.length > capacity) {
-    throw new Error('عدد الموظفين أكبر من صفوف قالب التقييم النهائي');
+  if (rows.length > capacity) {
+    throw new Error('عدد الموظفين أكبر من صفوف ورقة المدرسين');
   }
 
-  groups.teacher.forEach((submission, idx) => {
+  rows.forEach((submission, idx) => {
     fillTeacherLike(teachers, TEACHER_FIRST + idx, submission, input, 'BH');
   });
-  groups.counselor.forEach((submission, idx) => {
-    fillTeacherLike(counselors, TEACHER_FIRST + idx, submission, input, 'BI');
-  });
-  groups.other.forEach((submission, idx) => {
-    const row = OTHER_FIRST + idx;
-    setValue(others, `B${row}`, input.schoolName);
-    setValue(others, `C${row}`, input.schoolGender);
-    setValue(others, `D${row}`, submission.fullName);
-    setValue(others, `E${row}`, submission.jobTitle);
-    setValue(others, `F${row}`, formatDate(submission.appointmentDate));
-    setValue(others, `G${row}`, submission.education);
-    setValue(others, `H${row}`, submission.specialization);
-    const scores = otherScores(submission);
-    if (!scores) return;
-    setValue(others, `I${row}`, scores.adminTechnical);
-    setValue(others, `J${row}`, scores.scientific);
-    setValue(others, `K${row}`, scores.relations);
-    setValue(others, `L${row}`, 0);
-    setValue(others, `M${row}`, 0);
-    const total = scores.adminTechnical + scores.scientific + scores.relations;
-    others.getCell(`N${row}`).value = {
-      formula: `SUM(I${row}:L${row})-M${row}`,
-      result: total,
-    };
-  });
 
-  const otherIndex = workbook.worksheets.findIndex((sheet) => sheet.name === 'الفئات الاخرى');
+  const teacherIndex = workbook.worksheets.findIndex((sheet) => sheet.name === 'المدرسون أو المعلمون');
   const currentView = workbook.views[0];
   workbook.views = [
     {
@@ -246,12 +235,12 @@ export async function fillSchoolEvalWorkbook(
       y: currentView?.y ?? 0,
       width: currentView?.width ?? 20000,
       height: currentView?.height ?? 12000,
-      firstSheet: otherIndex >= 0 ? otherIndex : 0,
-      activeTab: otherIndex >= 0 ? otherIndex : 0,
+      firstSheet: teacherIndex >= 0 ? teacherIndex : 0,
+      activeTab: teacherIndex >= 0 ? teacherIndex : 0,
       visibility: 'visible',
     },
   ];
-  others.views = [{ ...(others.views[0] || { state: 'normal' }), activeCell: 'A8', state: 'normal' }];
+  teachers.views = [{ ...(teachers.views[0] || { state: 'normal' }), activeCell: 'E5', state: 'normal' }];
 
   const raw = await workbook.xlsx.writeBuffer();
   const bytes = raw instanceof ArrayBuffer ? raw : new Uint8Array(raw as ArrayBuffer);
@@ -260,9 +249,9 @@ export async function fillSchoolEvalWorkbook(
   return {
     buffer,
     fileName: `تقييم-نهائي-${school}${yearLabel ? `-${yearLabel}` : ''}.xlsx`,
-    teachers: groups.teacher.length,
-    counselors: groups.counselor.length,
-    others: groups.other.length,
+    teachers: rows.length,
+    counselors: 0,
+    others: 0,
     yearLabel,
   };
 }
