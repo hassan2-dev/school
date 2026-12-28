@@ -34,7 +34,7 @@ export function BlessingGate({ children }: { children: ReactNode }) {
             <p className="mt-5 text-xs leading-6 text-[var(--color-slate)]/70">
               المؤسسون
               <br />
-              حسن عدنان ومنتظر صبح نصر الله
+              حسن عدنان ومنتظر صباح النصرالله
             </p>
             <div className="mt-6">
               <button
