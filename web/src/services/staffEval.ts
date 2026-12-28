@@ -289,6 +289,54 @@ export const staffEvalService = {
     return saved;
   },
 
+  async updateSubmission(
+    id: string,
+    input: {
+      formType: EvalFormType;
+      fullName: string;
+      employmentType: EmploymentType;
+      jobTitle: string;
+      appointmentDate: string;
+      education: string;
+      specialization: string;
+      academicTitle: string;
+    },
+  ): Promise<StaffEvalSubmission> {
+    let saved: StaffEvalSubmission | null = null;
+    await mutateCloud((current) => {
+      const existing = current.submissions.find((s) => s.id === id);
+      if (!existing) throw new Error('لم يتم العثور على بيانات الموظف');
+      const live = current.campaigns.find((c) => c.token === existing.campaignToken);
+      if (!live) throw new Error('هذا الرابط غير صالح');
+      const formChanged = existing.formType !== input.formType;
+      const generated = formChanged ? generateGoodScores(input.formType) : null;
+      saved = {
+        ...existing,
+        formType: input.formType,
+        periodFrom: live.periodFrom,
+        periodTo: live.periodTo,
+        evalYear: live.evalYear,
+        directorate: live.directorate,
+        department: live.department,
+        fullName: input.fullName.trim(),
+        employmentType: input.employmentType,
+        jobTitle: input.jobTitle.trim(),
+        appointmentDate: input.appointmentDate,
+        education: input.education.trim(),
+        specialization: input.formType === 'technical' ? '' : input.specialization.trim(),
+        academicTitle: input.formType === 'higher' ? input.academicTitle.trim() : '',
+        scores: generated?.scores ?? existing.scores,
+        finalScore: generated?.finalScore ?? existing.finalScore,
+      };
+      return {
+        ...current,
+        submissions: current.submissions.map((s) => (s.id === id ? saved! : s)),
+      };
+    });
+    if (!saved) throw new Error('تعذر تعديل بيانات الموظف');
+    return saved;
+  },
+
   async deleteSubmission(id: string): Promise<void> {
     await mutateCloud((current) => ({
       ...current,

@@ -31,6 +31,7 @@ export function StaffEvalFormPage() {
 
   const [personal, setPersonal] = useState(emptyPersonal);
   const [formType, setFormType] = useState<EvalFormType | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -46,6 +47,12 @@ export function StaffEvalFormPage() {
           return;
         }
         setCampaign(found);
+        const savedId = localStorage.getItem(editKey(token));
+        if (savedId) {
+          const previous = await staffEvalService.getSubmission(savedId);
+          if (!cancelled && previous && previous.campaignToken === token) setDone(previous);
+          if (!previous) localStorage.removeItem(editKey(token));
+        }
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'تعذر فتح الاستمارة');
       } finally {
@@ -57,6 +64,31 @@ export function StaffEvalFormPage() {
       cancelled = true;
     };
   }, [token]);
+
+  function startEdit(submission: StaffEvalSubmission) {
+    setEditingId(submission.id);
+    setFormType(submission.formType);
+    setPersonal({
+      fullName: submission.fullName,
+      employmentType: submission.employmentType,
+      jobTitle: submission.jobTitle,
+      appointmentDate: submission.appointmentDate,
+      education: submission.education,
+      specialization: submission.specialization,
+      academicTitle: submission.academicTitle,
+    });
+    setDone(null);
+    setError('');
+  }
+
+  function startFresh() {
+    localStorage.removeItem(editKey(token));
+    setEditingId(null);
+    setDone(null);
+    setFormType(null);
+    setPersonal(emptyPersonal);
+    setError('');
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -80,10 +112,11 @@ export function StaffEvalFormPage() {
     setBusy(true);
     setError('');
     try {
-      const saved = await staffEvalService.submit(campaign, {
-        ...personal,
-        formType,
-      });
+      const saved = editingId
+        ? await staffEvalService.updateSubmission(editingId, { ...personal, formType })
+        : await staffEvalService.submit(campaign, { ...personal, formType });
+      localStorage.setItem(editKey(token), saved.id);
+      setEditingId(null);
       setDone(saved);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر إرسال البيانات');
@@ -121,7 +154,14 @@ export function StaffEvalFormPage() {
           </p>
         )}
 
-        {!loading && done && <SuccessCard data={done} />}
+        {!loading && done && (
+          <SuccessCard
+            data={done}
+            canEdit={Boolean(campaign?.open)}
+            onEdit={() => startEdit(done)}
+            onFresh={startFresh}
+          />
+        )}
 
         {!loading && campaign?.open && !done && !formType && (
           <div className="rounded-2xl border border-[#cbb892] bg-white p-5 shadow-lg">
@@ -146,7 +186,9 @@ export function StaffEvalFormPage() {
           <form onSubmit={(e) => void onSubmit(e)} className="overflow-hidden rounded-2xl border border-[#cbb892] bg-white shadow-lg">
             <div className="border-b border-[#cbb892] bg-[#efe4cf] px-5 py-4 text-center">
               <p className="font-display text-xl font-bold text-[#3d2f1f]">{campaign.title}</p>
-              <p className="mt-1 text-sm text-[#5c4a32]">{formTypeLabel(formType)} · عبّئ المعلومات ثم اضغط إرسال</p>
+              <p className="mt-1 text-sm text-[#5c4a32]">
+                {formTypeLabel(formType)} · {editingId ? 'عدّل المعلومات ثم احفظ' : 'عبّئ المعلومات ثم اضغط إرسال'}
+              </p>
               <button
                 type="button"
                 className="mt-2 text-xs font-semibold text-[#8a6a3b]"
@@ -265,7 +307,7 @@ export function StaffEvalFormPage() {
                 disabled={busy}
                 className="w-full rounded-xl bg-[#8a6a3b] py-3 text-sm font-bold text-white disabled:opacity-60"
               >
-                {busy ? 'جاري الإرسال...' : 'إرسال المعلومات'}
+                {busy ? 'جاري الحفظ...' : editingId ? 'حفظ التعديل' : 'إرسال المعلومات'}
               </button>
             </div>
           </form>
@@ -273,6 +315,10 @@ export function StaffEvalFormPage() {
       </div>
     </div>
   );
+}
+
+function editKey(token: string) {
+  return `staff-eval-edit-${token}`;
 }
 
 const inputClass =
@@ -290,11 +336,21 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function SuccessCard({ data }: { data: StaffEvalSubmission }) {
+function SuccessCard({
+  data,
+  canEdit,
+  onEdit,
+  onFresh,
+}: {
+  data: StaffEvalSubmission;
+  canEdit: boolean;
+  onEdit: () => void;
+  onFresh: () => void;
+}) {
   return (
     <div className="rounded-2xl border border-[#cbb892] bg-white p-6 text-center shadow-lg">
       <p className="font-display text-2xl font-bold text-[var(--color-ok)]">تم استلام معلوماتك</p>
-      <p className="mt-2 text-sm text-[#5c4a32]">يمكنك إغلاق الصفحة الآن.</p>
+      <p className="mt-2 text-sm text-[#5c4a32]">إذا صار غلط بالمعلومات، تكدر تعدلها من نفس الجهاز.</p>
       <div className="mt-5 rounded-xl bg-[#fbf7ef] p-4 text-right text-sm">
         <p>
           <strong>الاسم:</strong> {data.fullName}
@@ -308,6 +364,24 @@ function SuccessCard({ data }: { data: StaffEvalSubmission }) {
         <p className="mt-1">
           <strong>القسم / الشعبة:</strong> {data.department}
         </p>
+      </div>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        {canEdit && (
+          <button
+            type="button"
+            onClick={onEdit}
+            className="rounded-xl bg-[#8a6a3b] px-4 py-2.5 text-sm font-bold text-white"
+          >
+            تعديل المعلومات
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onFresh}
+          className="rounded-xl border border-[#d7c7a6] bg-white px-4 py-2.5 text-sm font-semibold text-[#3d2f1f]"
+        >
+          موظف آخر يعبّئ استمارة جديدة
+        </button>
       </div>
     </div>
   );

@@ -10,6 +10,7 @@ export interface SchoolEvalExportInput {
   schoolName: string;
   schoolGender: SchoolGender;
   directorName: string;
+  directorate?: string;
   academicYear?: string;
 }
 
@@ -184,7 +185,24 @@ export async function fillSchoolEvalWorkbook(
   for (const submission of input.submissions) groups[roleOf(submission.jobTitle)].push(submission);
   groups.teacher.sort(byName);
   groups.counselor.sort(byName);
-  groups.other.sort(byName);
+  // ورقة الفئات الأخرى هي التي تحمل درجات الاستمارات الحالية، لذلك تنزل عليها كل الردود.
+  groups.other = [...input.submissions].sort(byName);
+
+  others.getCell('A1').value = 'التقييم النهائي للمدرسة';
+  others.getCell('A2').value = 'اسم المدرسة';
+  others.getCell('B2').value = input.schoolName;
+  others.getCell('A3').value = 'المديرية';
+  others.getCell('B3').value = input.directorate || input.campaign?.directorate || '';
+  others.getCell('A4').value = 'اسم المدير';
+  others.getCell('B4').value = input.directorName;
+  others.getCell('A5').value = 'جنس المدرسة';
+  others.getCell('B5').value = input.schoolGender;
+  others.getCell('A6').value = 'العام الدراسي';
+  others.getCell('B6').value = yearLabel;
+  for (const addr of ['A1', 'A2', 'B2', 'A3', 'B3', 'A4', 'B4', 'A5', 'B5', 'A6', 'B6']) {
+    others.getCell(addr).font = { bold: true, name: 'Cambria', size: addr === 'A1' ? 16 : 12 };
+    others.getCell(addr).alignment = { horizontal: 'right', vertical: 'middle' };
+  }
 
   const capacity = TEACHER_LAST - TEACHER_FIRST + 1;
   if (groups.teacher.length > capacity || groups.counselor.length > capacity || groups.other.length > capacity) {
@@ -213,14 +231,27 @@ export async function fillSchoolEvalWorkbook(
     setValue(others, `K${row}`, scores.relations);
     setValue(others, `L${row}`, 0);
     setValue(others, `M${row}`, 0);
-    const totalCell = others.getCell(`N${row}`);
-    if (!cellHasFormula(totalCell)) {
-      totalCell.value = {
-        formula: `SUM(I${row}:L${row})-M${row}`,
-        result: scores.finalScore,
-      };
-    }
+    const total = scores.adminTechnical + scores.scientific + scores.relations;
+    others.getCell(`N${row}`).value = {
+      formula: `SUM(I${row}:L${row})-M${row}`,
+      result: total,
+    };
   });
+
+  const otherIndex = workbook.worksheets.findIndex((sheet) => sheet.name === 'الفئات الاخرى');
+  const currentView = workbook.views[0];
+  workbook.views = [
+    {
+      x: currentView?.x ?? 0,
+      y: currentView?.y ?? 0,
+      width: currentView?.width ?? 20000,
+      height: currentView?.height ?? 12000,
+      firstSheet: otherIndex >= 0 ? otherIndex : 0,
+      activeTab: otherIndex >= 0 ? otherIndex : 0,
+      visibility: 'visible',
+    },
+  ];
+  others.views = [{ ...(others.views[0] || { state: 'normal' }), activeCell: 'A8', state: 'normal' }];
 
   const raw = await workbook.xlsx.writeBuffer();
   const bytes = raw instanceof ArrayBuffer ? raw : new Uint8Array(raw as ArrayBuffer);

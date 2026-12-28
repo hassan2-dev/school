@@ -4,9 +4,9 @@ import { Btn, PageHeader, Panel } from '../components/ui';
 import { useStore } from '../hooks/useStore';
 import { scoreLabel } from '../lib/staffEvalScores';
 import type { SchoolGender } from '../lib/schoolEvalExport';
-import { formTypeLabel } from '../types/staffEval';
+import { educationOptionsFor, FORM_TYPE_OPTIONS, formTypeLabel } from '../types/staffEval';
 import { staffEvalLink, staffEvalService } from '../services/staffEval';
-import type { StaffEvalCampaign, StaffEvalSubmission } from '../types/staffEval';
+import type { EmploymentType, EvalFormType, StaffEvalCampaign, StaffEvalSubmission } from '../types/staffEval';
 
 const GENDER_KEY = 'school-eval-gender';
 const DIRECTOR_KEY = 'school-eval-director';
@@ -50,6 +50,7 @@ export function StaffEvalAdminPage() {
   const [directorName, setDirectorName] = useState(() => readStored(DIRECTOR_KEY));
   const [schoolYear, setSchoolYear] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [editing, setEditing] = useState<StaffEvalSubmission | null>(null);
 
   const [title, setTitle] = useState('تقييم الأداء الوظيفي');
   const [evalYear, setEvalYear] = useState(todayYear());
@@ -159,6 +160,44 @@ export function StaffEvalAdminPage() {
     }
   }
 
+  async function saveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editing) return;
+    if (!editing.fullName.trim() || !editing.jobTitle.trim() || !editing.education.trim()) {
+      setError('أكمل الاسم والعنوان الوظيفي والتحصيل');
+      return;
+    }
+    if (editing.formType !== 'technical' && !editing.specialization.trim()) {
+      setError('أكمل التخصص');
+      return;
+    }
+    if (editing.formType === 'higher' && !editing.academicTitle.trim()) {
+      setError('أكمل اللقب العلمي');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await staffEvalService.updateSubmission(editing.id, {
+        formType: editing.formType,
+        fullName: editing.fullName,
+        employmentType: editing.employmentType,
+        jobTitle: editing.jobTitle,
+        appointmentDate: editing.appointmentDate,
+        education: editing.education,
+        specialization: editing.specialization,
+        academicTitle: editing.academicTitle,
+      });
+      setEditing(null);
+      setMsg('تم تعديل معلومات الموظف.');
+      if (selected) setSubmissions(await staffEvalService.listSubmissions(selected));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذر تعديل المعلومات');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function removeSubmission(id: string) {
     if (!confirm('حذف بيانات هذا الموظف؟')) return;
     try {
@@ -174,23 +213,27 @@ export function StaffEvalAdminPage() {
     setError('');
     setMsg('');
     try {
+      if (!directorName.trim()) throw new Error('اكتب اسم المدير قبل تنزيل الملف');
       localStorage.setItem(GENDER_KEY, schoolGender);
       localStorage.setItem(DIRECTOR_KEY, directorName.trim());
+      const fresh = current ? await staffEvalService.listSubmissions(current.token) : submissions;
+      if (current) setSubmissions(fresh);
       const { downloadSchoolEvalWorkbook } = await import('../lib/schoolEvalExport');
       const result = await downloadSchoolEvalWorkbook({
         campaign: current ? { ...current, evalYear: schoolYear } : null,
-        submissions,
+        submissions: fresh,
         schoolName: config.name || current?.department || '',
         schoolGender,
         directorName: directorName.trim(),
+        directorate: current?.directorate || config.directorate || '',
         academicYear: schoolYear,
       });
       const parts = [
         `نزل ملف التقييم النهائي للمدرسة.`,
-        `الفئات الأخرى: ${result.others.toLocaleString('ar-IQ')}`,
+        `الموظفون والتقييمات في ورقة الفئات الأخرى: ${result.others.toLocaleString('ar-IQ')}`,
+        `اسم المدير: ${directorName.trim()}`,
       ];
-      if (result.teachers) parts.push(`المعلمون: ${result.teachers.toLocaleString('ar-IQ')} بلا درجات مؤشرات`);
-      if (result.counselors) parts.push(`المرشدون: ${result.counselors.toLocaleString('ar-IQ')} بلا درجات مؤشرات`);
+      if (!fresh.length) parts.push('ماكو ردود موظفين على الرابط الحالي');
       setMsg(parts.join(' · '));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'تعذر تنزيل التقييم النهائي');
@@ -276,7 +319,7 @@ export function StaffEvalAdminPage() {
 
       <Panel title="التقييم النهائي للمدرسة">
         <p className="mb-3 text-sm text-[var(--color-slate)]/70">
-          الملف الرسمي ينملي من ردود الرابط الحالي: اسم المدرسة والمرحلة والجنس وبيانات الموظف. درجات الاستمارات تنزل بورقة الفئات الأخرى.
+          الملف ينفتح على ورقة الفئات الأخرى، وفيها اسم المدير والموظفون ودرجاتهم من ردود الرابط الحالي.
         </p>
         <div className="grid gap-3 md:grid-cols-3">
           <Field label="اسم المدرسة">
@@ -298,7 +341,7 @@ export function StaffEvalAdminPage() {
               className={inputClass}
               value={directorName}
               onChange={(e) => setDirectorName(e.target.value)}
-              placeholder="ينكتب بورقة المعلمين والمرشدين"
+              placeholder="مطلوب، وينكتب أعلى ملف الإكسل"
             />
           </Field>
           <Field label="العام الدراسي في عنوان الملف">
@@ -374,6 +417,106 @@ export function StaffEvalAdminPage() {
             </p>
           </Panel>
 
+          {editing && (
+            <Panel title={`تعديل معلومات ${editing.fullName}`}>
+              <form onSubmit={(e) => void saveEdit(e)} className="grid gap-3 md:grid-cols-2">
+                <Field label="الاستمارة">
+                  <select
+                    className={inputClass}
+                    value={editing.formType}
+                    onChange={(e) =>
+                      setEditing({
+                        ...editing,
+                        formType: e.target.value as EvalFormType,
+                        education: '',
+                        academicTitle: e.target.value === 'higher' ? editing.academicTitle : '',
+                        specialization: e.target.value === 'technical' ? '' : editing.specialization,
+                      })
+                    }
+                  >
+                    {FORM_TYPE_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="الاسم الرباعي">
+                  <input
+                    className={inputClass}
+                    value={editing.fullName}
+                    onChange={(e) => setEditing({ ...editing, fullName: e.target.value })}
+                  />
+                </Field>
+                <Field label="ملاك / عقد">
+                  <select
+                    className={inputClass}
+                    value={editing.employmentType}
+                    onChange={(e) => setEditing({ ...editing, employmentType: e.target.value as EmploymentType })}
+                  >
+                    <option value="ملاك">ملاك</option>
+                    <option value="عقد">عقد</option>
+                  </select>
+                </Field>
+                <Field label="العنوان الوظيفي">
+                  <input
+                    className={inputClass}
+                    value={editing.jobTitle}
+                    onChange={(e) => setEditing({ ...editing, jobTitle: e.target.value })}
+                  />
+                </Field>
+                <Field label="تاريخ التعيين أو التعاقد">
+                  <input
+                    type="date"
+                    className={inputClass}
+                    value={editing.appointmentDate}
+                    onChange={(e) => setEditing({ ...editing, appointmentDate: e.target.value })}
+                  />
+                </Field>
+                <Field label="التحصيل الدراسي">
+                  <select
+                    className={inputClass}
+                    value={editing.education}
+                    onChange={(e) => setEditing({ ...editing, education: e.target.value })}
+                  >
+                    <option value="">اختر التحصيل</option>
+                    {educationOptionsFor(editing.formType).map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {editing.formType !== 'technical' && (
+                  <Field label="التخصص">
+                    <input
+                      className={inputClass}
+                      value={editing.specialization}
+                      onChange={(e) => setEditing({ ...editing, specialization: e.target.value })}
+                    />
+                  </Field>
+                )}
+                {editing.formType === 'higher' && (
+                  <Field label="اللقب العلمي">
+                    <input
+                      className={inputClass}
+                      value={editing.academicTitle}
+                      onChange={(e) => setEditing({ ...editing, academicTitle: e.target.value })}
+                    />
+                  </Field>
+                )}
+                <div className="flex flex-wrap gap-2 md:col-span-2">
+                  <Btn type="submit" disabled={busy}>
+                    {busy ? 'جاري الحفظ...' : 'حفظ التعديل'}
+                  </Btn>
+                  <Btn variant="ghost" onClick={() => setEditing(null)}>
+                    إلغاء
+                  </Btn>
+                </div>
+              </form>
+            </Panel>
+          )}
+
           <Panel title={`الردود (${submissions.length.toLocaleString('ar-IQ')})`}>
             {submissions.length === 0 ? (
               <p className="text-sm text-[var(--color-slate)]/70">ماكو موظف عبّى الاستمارة بعد.</p>
@@ -408,6 +551,17 @@ export function StaffEvalAdminPage() {
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              className="font-semibold text-[var(--color-teal-deep)]"
+                              onClick={() => {
+                                setEditing(s);
+                                setError('');
+                                setMsg('');
+                              }}
+                            >
+                              تعديل
+                            </button>
                             <Link
                               to={`/staff-eval/print/${s.id}`}
                               className="font-semibold text-[var(--color-teal)]"
