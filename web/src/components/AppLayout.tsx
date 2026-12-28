@@ -8,6 +8,7 @@ const links = [
   { to: '/templates', label: 'قوالب المواد' },
   { to: '/promotion', label: 'الترقية' },
   { to: '/forms', label: 'الطباعة' },
+  { to: '/staff-eval', label: 'تقييم الموظفين' },
 ];
 
 export function AppLayout() {

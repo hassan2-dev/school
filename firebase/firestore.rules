@@ -115,6 +115,7 @@ service cloud.firestore {
     }
 
     // لقطة التطبيق الحالي (بدون تسجيل دخول) — للمستند main فقط
+    // تقييم الموظفين يُحفظ داخل نفس المستند حتى يعمل الرابط بدون قواعد إضافية
     match /schoolData/{docId} {
       allow read, write: if docId == 'main';
     }

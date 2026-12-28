@@ -138,6 +138,7 @@ export function HomePage() {
             <Shortcut to="/grades" title="إضافة شعبة" desc="أ ب ج د..." />
             <Shortcut to="/templates" title="قوالب المواد" desc="تعديل أعمدة الدرجات" />
             <Shortcut to="/forms" title="طباعة" desc="انفرادية وكشوف" />
+            <Shortcut to="/staff-eval" title="تقييم الموظفين" desc="رابط لتعبئة معلومات الموظف" />
           </div>
         </Panel>
       </div>

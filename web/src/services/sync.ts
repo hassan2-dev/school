@@ -43,11 +43,15 @@ export const syncService = {
     const updatedAt = new Date().toISOString();
 
     try {
-      await setDoc(doc(db, ...SNAPSHOT_PATH), {
-        state: payload,
-        updatedAt,
-        projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
-      });
+      await setDoc(
+        doc(db, ...SNAPSHOT_PATH),
+        {
+          state: payload,
+          updatedAt,
+          projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+        },
+        { merge: true },
+      );
       await this.markSynced();
       return { ok: true, message: 'تم رفع البيانات إلى Firebase بنجاح' };
     } catch (err) {

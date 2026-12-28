@@ -204,3 +204,61 @@ body {
   size: A4 landscape;
   margin: 10mm;
 }
+
+.eval-sheet {
+  position: relative;
+  width: min(100%, 210mm);
+  aspect-ratio: 1428 / 2020;
+  container-type: size;
+  overflow: hidden;
+}
+
+.eval-sheet img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.eval-fill {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  overflow: hidden;
+  color: #1c140e;
+  font-family: 'Cairo', Tahoma, sans-serif;
+  font-size: 1.7cqw;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.eval-fill-sm {
+  font-size: 1.35cqw;
+}
+
+@page eval-sheet {
+  size: A4;
+  margin: 0;
+}
+
+@media print {
+  .eval-print-root {
+    background: #fff !important;
+    padding: 0 !important;
+  }
+
+  .eval-sheet {
+    page: eval-sheet;
+    width: 210mm;
+    height: 297mm;
+    margin: 0 !important;
+    box-shadow: none !important;
+    break-after: page;
+  }
+
+  .eval-sheet:last-child {
+    break-after: auto;
+  }
+}
