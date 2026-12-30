@@ -36,6 +36,8 @@ export interface StaffEvalSubmission {
   scores?: number[];
   /** الدرجة النهائية من 100 */
   finalScore?: number;
+  /** وقت طباعة الاستمارة أو حفظها */
+  printedAt?: string;
 }
 
 export const FORM_TYPE_OPTIONS: { id: EvalFormType; label: string; hint: string }[] = [

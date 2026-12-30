@@ -65,7 +65,7 @@ function asSubmission(raw: unknown): StaffEvalSubmission | null {
   const id = String(data.id || '');
   if (!id) return null;
   const employmentType: EmploymentType = data.employmentType === 'عقد' ? 'عقد' : 'ملاك';
-  return {
+  const submission: StaffEvalSubmission = {
     id,
     campaignToken: String(data.campaignToken || ''),
     formType: asFormType(data.formType),
@@ -82,8 +82,24 @@ function asSubmission(raw: unknown): StaffEvalSubmission | null {
     specialization: String(data.specialization || ''),
     academicTitle: String(data.academicTitle || ''),
     submittedAt: String(data.submittedAt || ''),
-    scores: Array.isArray(data.scores) ? data.scores.map((n) => Number(n)) : undefined,
-    finalScore: typeof data.finalScore === 'number' ? data.finalScore : undefined,
+  };
+  if (Array.isArray(data.scores)) submission.scores = data.scores.map((n) => Number(n));
+  if (typeof data.finalScore === 'number') submission.finalScore = data.finalScore;
+  if (typeof data.printedAt === 'string' && data.printedAt) submission.printedAt = data.printedAt;
+  return submission;
+}
+
+/** Firestore يرفض undefined، لذلك نحذف الحقول الاختيارية الفارغة قبل الكتابة */
+function cloudPayload(cloud: StaffEvalCloud): StaffEvalCloud {
+  return {
+    campaigns: cloud.campaigns,
+    submissions: cloud.submissions.map((submission) => {
+      const next: StaffEvalSubmission = { ...submission };
+      if (!Array.isArray(next.scores)) delete next.scores;
+      if (typeof next.finalScore !== 'number') delete next.finalScore;
+      if (!next.printedAt) delete next.printedAt;
+      return next;
+    }),
   };
 }
 
@@ -130,7 +146,7 @@ async function mutateCloud(mutator: (current: StaffEvalCloud) => StaffEvalCloud)
       tx.set(
         ref,
         {
-          staffEval: next,
+          staffEval: cloudPayload(next),
           staffEvalUpdatedAt: nowIso(),
         },
         { merge: true },
@@ -335,6 +351,20 @@ export const staffEvalService = {
     });
     if (!saved) throw new Error('تعذر تعديل بيانات الموظف');
     return saved;
+  },
+
+  async markPrinted(id: string): Promise<void> {
+    await mutateCloud((current) => {
+      const existing = current.submissions.find((s) => s.id === id);
+      if (!existing) throw new Error('لم يتم العثور على بيانات الموظف');
+      if (existing.printedAt) return current;
+      return {
+        ...current,
+        submissions: current.submissions.map((s) =>
+          s.id === id ? { ...s, printedAt: nowIso() } : s,
+        ),
+      };
+    });
   },
 
   async deleteSubmission(id: string): Promise<void> {

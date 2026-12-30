@@ -522,7 +522,7 @@ export function StaffEvalAdminPage() {
               <p className="text-sm text-[var(--color-slate)]/70">ماكو موظف عبّى الاستمارة بعد.</p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[860px] text-sm">
+                <table className="w-full min-w-[960px] text-sm">
                   <thead>
                     <tr className="border-b border-[var(--color-line)] text-right">
                       <th className="px-2 py-2">الاسم الرباعي</th>
@@ -532,6 +532,7 @@ export function StaffEvalAdminPage() {
                       <th className="px-2 py-2">التحصيل</th>
                       <th className="px-2 py-2">التخصص</th>
                       <th className="px-2 py-2">الدرجة النهائية</th>
+                      <th className="px-2 py-2">الطباعة</th>
                       <th className="px-2 py-2"></th>
                     </tr>
                   </thead>
@@ -548,6 +549,9 @@ export function StaffEvalAdminPage() {
                           {typeof s.finalScore === 'number'
                             ? `${s.finalScore.toLocaleString('ar-IQ')} · ${scoreLabel(s.finalScore)}`
                             : '—'}
+                        </td>
+                        <td className="px-2 py-2 font-semibold">
+                          {s.printedAt ? 'تم طباعه' : '—'}
                         </td>
                         <td className="px-2 py-2">
                           <div className="flex flex-wrap gap-2">

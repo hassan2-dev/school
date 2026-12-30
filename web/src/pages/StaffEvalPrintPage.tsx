@@ -391,8 +391,8 @@ function buildTechnicalFills(data: StaffEvalSubmission): Fill[] {
     ...scoreFills(data, [
       {
         page: 1,
-        x1: 234,
-        x2: 284,
+        x1: 110,
+        x2: 224,
         rows: [
           [1050, 1083],
           [1089, 1122],
@@ -408,8 +408,8 @@ function buildTechnicalFills(data: StaffEvalSubmission): Fill[] {
       },
       {
         page: 1,
-        x1: 240,
-        x2: 290,
+        x1: 116,
+        x2: 230,
         rows: [
           [1626, 1659],
           [1665, 1698],
@@ -515,6 +515,7 @@ export function StaffEvalPrintPage() {
   const [data, setData] = useState<StaffEvalSubmission | null>(null);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [printError, setPrintError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -556,7 +557,14 @@ export function StaffEvalPrintPage() {
           disabled={saving}
           onClick={() => {
             setSaving(true);
-            void downloadFormPdf(data, fills).finally(() => setSaving(false));
+            setPrintError('');
+            void staffEvalService
+              .markPrinted(data.id)
+              .then(() => downloadFormPdf(data, fills))
+              .catch((err) => {
+                setPrintError(err instanceof Error ? err.message : 'تعذر حفظ الاستمارة');
+              })
+              .finally(() => setSaving(false));
           }}
           className="rounded-xl bg-[var(--color-teal)] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
         >
@@ -564,12 +572,23 @@ export function StaffEvalPrintPage() {
         </button>
         <button
           type="button"
-          onClick={() => window.print()}
+          onClick={() => {
+            setPrintError('');
+            void staffEvalService
+              .markPrinted(data.id)
+              .then(() => window.print())
+              .catch((err) => {
+                setPrintError(err instanceof Error ? err.message : 'تعذر تسجيل الطباعة');
+              });
+          }}
           className="rounded-xl border border-[var(--color-line)] bg-white px-4 py-2 text-sm font-semibold"
         >
           طباعة
         </button>
       </div>
+      {printError ? (
+        <p className="no-print mx-auto mb-4 max-w-[210mm] text-sm font-semibold text-[var(--color-danger)]">{printError}</p>
+      ) : null}
 
       {Array.from({ length: formTemplate(data.formType).pages }, (_, idx) => idx + 1).map((page) => (
         <article key={page} className="eval-sheet mx-auto mb-5 bg-white shadow-sm">
